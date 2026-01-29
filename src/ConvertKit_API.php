@@ -1,57 +1,31 @@
 <?php
+/**
+ * ConvertKit API
+ *
+ * @author ConvertKit
+ */
 
 namespace ConvertKit_API;
 
 use Monolog\Logger;
 use Monolog\Handler\StreamHandler;
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Psr7\Request;
 
-
+/**
+ * ConvertKit API Class
+ */
 class ConvertKit_API
 {
+    use ConvertKit_API_Traits;
 
     /**
-     * ConvertKit API Key
+     * The SDK version.
      *
      * @var string
      */
-    protected $api_key;
-
-    /**
-     * ConvertKit API Secret
-     *
-     * @var string
-     */
-    protected $api_secret;
-
-    /**
-     * Version of ConvertKit API
-     *
-     * @var string
-     */
-    protected $api_version = 'v3';
-
-    /**
-     * ConvertKit API URL
-     *
-     * @var string
-     */
-    protected $api_url_base = 'https://api.convertkit.com/';
-
-    /**
-     * API resources
-     *
-     * @var array
-     */
-    protected $resources = array();
-
-    /**
-     * Additional markup
-     *
-     * @var array
-     */
-    protected $markup = array();
+    public const VERSION = '2.0.0';
 
     /**
      * Debug
@@ -63,621 +37,445 @@ class ConvertKit_API
     /**
      * Debug
      *
-     * @var boolean
+     * @var \Monolog\Logger
      */
     protected $debug_logger;
 
     /**
-     * Guzzle Http Client
+     * Guzzle Http ClientInterface
      *
-     * @var object
+     * @var \GuzzleHttp\ClientInterface
      */
     protected $client;
 
     /**
+     * Guzzle Http Response
+     *
+     * @var \Psr\Http\Message\ResponseInterface
+     */
+    protected $response;
+
+
+    /**
      * Constructor for ConvertKitAPI instance
      *
-     * @param string $api_key ConvertKit API Key.
-     * @param string $api_secret ConvertKit API Secret.
-     * @param boolean $debug if log debug info.
+     * @param string  $clientID             OAuth Client ID.
+     * @param string  $clientSecret         OAuth Client Secret.
+     * @param string  $accessToken          OAuth Access Token.
+     * @param string  $apiKey               API Key.
+     * @param boolean $debug                Log requests to debugger.
+     * @param string  $debugLogFileLocation Path and filename of debug file to write to.
      */
-    public function __construct($api_key, $api_secret, $debug = false)
-    {
+    public function __construct(
+        string $clientID = '',
+        string $clientSecret = '',
+        string $accessToken = '',
+        string $apiKey = '',
+        bool $debug = false,
+        string $debugLogFileLocation = ''
+    ) {
+        $this->client_id     = $clientID;
+        $this->client_secret = $clientSecret;
+        $this->access_token  = $accessToken;
+        $this->api_key       = $apiKey;
+        $this->debug         = $debug;
 
-        $this->api_key = $api_key;
-        $this->api_secret = $api_secret;
-        $this->debug = $debug;
+        // Set the Guzzle client.
         $this->client = new Client();
 
         if ($debug) {
-            $this->debug_logger = new Logger('ck-debug');
-            $this->debug_logger->pushHandler(new StreamHandler(__DIR__ . '/logs/debug.log', Logger::DEBUG));
-        }
-    }
-
-    private function create_log($message)
-    {
-        if ($this->debug) {
-            $this->debug_logger->info($message);
-        }
-    }
-
-    /**
-     * Gets the current account
-     *
-     * @return false|mixed
-     */
-    public function get_account()
-    {
-        $request = $this->api_version . '/account';
-
-        $options = array(
-            'api_secret' => $this->api_secret,
-        );
-
-        $this->create_log(sprintf("GET account: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'GET', $options);
-    }
-
-    /**
-     * Gets all sequences
-     *
-     * @return false|mixed
-     */
-    public function get_sequences()
-    {
-        $request = $this->api_version . '/sequences';
-
-        $options = array(
-            'api_key' => $this->api_key,
-        );
-
-        $this->create_log(sprintf("GET sequences: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'GET', $options);
-    }
-
-    /**
-     * Gets subscribers to a sequence
-     *
-     * @param $sequence_id
-     * @param string $sort_order
-     *
-     * @return false|mixed
-     */
-    public function get_sequence_subscriptions($sequence_id, $sort_order = 'asc')
-    {
-        $request = $this->api_version . sprintf('/sequences/%s/subscriptions', $sequence_id);
-
-        $options = array(
-            'api_secret' => $this->api_secret,
-            'sort_order' => $sort_order
-        );
-
-        $this->create_log(sprintf("GET sequence subscriptions: %s, %s, %s", $request, json_encode($options),
-            $sequence_id));
-
-        return $this->make_request($request, 'GET', $options);
-    }
-
-    /**
-     * Adds a subscriber to a sequence by email address
-     *
-     * @param $sequence_id
-     * @param $email
-     *
-     * @return false|mixed
-     */
-    public function add_subscriber_to_sequence($sequence_id, $email)
-    {
-        $request = $this->api_version . sprintf('/courses/%s/subscribe', $sequence_id);
-
-        $options = array(
-            'api_key' => $this->api_key,
-            'email' => $email
-        );
-
-        $this->create_log(sprintf("POST add subscriber to sequence: %s, %s, %s, %s", $request, json_encode($options),
-            $sequence_id, $email));
-
-        return $this->make_request($request, 'POST', $options);
-    }
-
-    /**
-     * Adds a tag to a subscriber
-     *
-     * @param int $tag Tag ID
-     * @param array $options Array of user data
-     * @return false|object
-     */
-    public function add_tag($tag, $options)
-    {
-
-        if (!is_int($tag) || !is_array($options)) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . sprintf('/tags/%s/subscribe', $tag);
-
-        $options['api_key'] = $this->api_key;
-
-        $this->create_log(sprintf("POST add tag: %s, %s, %s", $request, json_encode($options), $tag));
-
-        return $this->make_request($request, 'POST', $options);
-    }
-
-    /**
-     * Gets a resource index
-     * Possible resources: forms, landing_pages, subscription_forms, tags
-     *
-     * GET /{$resource}/
-     *
-     * @param string $resource Resource type.
-     * @return object API response
-     */
-    public function get_resources($resource)
-    {
-
-        if (!is_string($resource)) {
-            throw new \InvalidArgumentException;
-        }
-
-        if (!array_key_exists($resource, $this->resources)) {
-
-            $options = array(
-                'api_key' => $this->api_key,
-                'timeout' => 10,
-                'Accept-Encoding' => 'gzip',
-            );
-
-            $request = sprintf('/%s/%s', $this->api_version, $resource === 'landing_pages' ? 'forms' : $resource);
-
-            $this->create_log(sprintf("GET request %s, %s", $request, json_encode($options)));
-
-            $resources = $this->make_request($request, 'GET', $options);
-
-            if (!$resources) {
-                $this->create_log("No resources");
-                $this->resources[$resource] = array(
-                    array(
-                        'id' => '-2',
-                        'name' => 'Error contacting API',
-                    ),
-                );
-            } else {
-                $_resource = array();
-
-                if ('forms' === $resource) {
-                    $response = isset($resources->forms) ? $resources->forms : array();
-                    $this->create_log(sprintf("forms response %s", json_encode($response)));
-                    foreach ($response as $form) {
-                        if (isset($form->archived) && $form->archived) {
-                            continue;
-                        }
-                        $_resource[] = $form;
-                    }
-                } elseif ('landing_pages' === $resource) {
-                    $response = isset($resources->forms) ? $resources->forms : array();
-                    $this->create_log(sprintf("landing_pages response %s", json_encode($response)));
-                    foreach ($response as $landing_page) {
-                        if ('hosted' === $landing_page->type) {
-                            if (isset($landing_page->archived) && $landing_page->archived) {
-                                continue;
-                            }
-                            $_resource[] = $landing_page;
-                        }
-                    }
-                } elseif ('subscription_forms' === $resource) {
-                    $this->create_log("subscription_forms");
-                    foreach ($resources as $mapping) {
-                        if (isset($mapping->archived) && $mapping->archived) {
-                            continue;
-                        }
-                        $_resource[$mapping->id] = $mapping->form_id;
-                    }
-                } elseif ('tags' === $resource) {
-                    $response = isset($resources->tags) ? $resources->tags : array();
-                    $this->create_log(sprintf("tags response %s", json_encode($response)));
-                    foreach ($response as $tag) {
-                        $_resource[] = $tag;
-                    }
-                }
-
-                $this->resources[$resource] = $_resource;
+            // If no debug log file location specified, define a default.
+            if (empty($debugLogFileLocation)) {
+                $debugLogFileLocation = __DIR__ . '/logs/debug.log';
             }
 
+            $this->debug_logger = new Logger('ck-debug');
+            $stream_handler     = new StreamHandler($debugLogFileLocation, Logger::DEBUG);
+            $this->debug_logger->pushHandler(
+                $stream_handler // phpcs:ignore Squiz.Objects.ObjectInstantiation.NotAssigned
+            );
         }
-
-        return $this->resources[$resource];
     }
 
     /**
-     * Adds a subscriber to a form.
+     * Set the Guzzle client implementation to use for API requests.
      *
-     * @param string $form_id Form ID.
-     * @param array $options Array of user data (email, name).
+     * @param ClientInterface $client Guzzle client implementation.
      *
-     * @return false|object
+     * @since 1.3.0
+     *
+     * @return void
      */
-    public function form_subscribe($form_id, $options)
+    public function set_http_client(ClientInterface $client)
     {
-
-        if (!is_int($form_id) || !is_array($options)) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . sprintf('/forms/%s/subscribe', $form_id);
-
-        $options['api_key'] = $this->api_key;
-
-        $this->create_log(sprintf("POST form subscribe: %s, %s, %s", $request, json_encode($options), $form_id));
-
-        return $this->make_request($request, 'POST', $options);
-
+        $this->client = $client;
     }
 
     /**
-     * Remove subscription from a form
+     * Add an entry to monologger.
      *
-     * @param array $options Array of user data (email).
+     * @param string $message Message.
      *
-     * @return false|object
+     * @return void
      */
-    public function form_unsubscribe($options)
+    private function create_log(string $message)
     {
-
-        if (!is_array($options)) {
-            throw new \InvalidArgumentException;
+        // Don't log anything if debugging isn't enabled.
+        if (!$this->debug) {
+            return;
         }
 
-        $request = $this->api_version . '/unsubscribe';
-
-        $options['api_secret'] = $this->api_secret;
-
-        $this->create_log(sprintf("PUT form unsubscribe: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'PUT', $options);
-    }
-
-    /**
-     * Get the ConvertKit subscriber ID associated with email address if it exists.
-     * Return false if subscriber not found.
-     *
-     * @param $email_address string
-     * @return false|int $subscriber_id
-     */
-    public function get_subscriber_id($email_address)
-    {
-
-        if (!is_string($email_address) || !filter_var($email_address, FILTER_VALIDATE_EMAIL)) {
-            throw new \InvalidArgumentException;
+        // Mask the Client ID, Client Secret, Access Token, and API Key.
+        if ($this->client_id) {
+            $message = str_replace(
+                $this->client_id,
+                str_repeat('*', (strlen($this->client_id) - 4)) . substr($this->client_id, - 4),
+                $message
+            );
+        }
+        if ($this->client_secret) {
+            $message = str_replace(
+                $this->client_secret,
+                str_repeat('*', (strlen($this->client_secret) - 4)) . substr($this->client_secret, - 4),
+                $message
+            );
+        }
+        if ($this->access_token) {
+            $message = str_replace(
+                $this->access_token,
+                str_repeat('*', (strlen($this->access_token) - 4)) . substr($this->access_token, - 4),
+                $message
+            );
+        }
+        if ($this->api_key) {
+            $message = str_replace(
+                $this->api_key,
+                str_repeat('*', (strlen($this->api_key) - 4)) . substr($this->api_key, - 4),
+                $message
+            );
         }
 
-        $request = $this->api_version . '/subscribers';
-
-        $options = array(
-            'api_secret' => $this->api_secret,
-            'email_address' => $email_address,
+        // Mask email addresses that may be contained within the message.
+        $message = preg_replace_callback(
+            '^[_a-z0-9-]+(\.[_a-z0-9-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*(\.[a-z]{2,3})^',
+            // @phpstan-ignore-next-line - see https://github.com/phpstan/phpstan/issues/10396
+            function ($matches) {
+                return preg_replace('/\B[^@.]/', '*', $matches[0]);
+            },
+            $message
         );
 
-        $this->create_log(sprintf("GET subscriber id from all subscribers: %s, %s, %s", $request, json_encode($options),
-            $email_address));
-
-        $subscribers = $this->make_request($request, 'GET', $options);
-
-        if (!$subscribers) {
-            $this->create_log("No subscribers");
-            return false;
-        }
-
-        $subscriber_id = $this::check_if_subscriber_in_array($email_address, $subscribers->subscribers);
-
-        if ($subscriber_id) {
-            return $subscriber_id;
-        }
-
-        return false;
+        // Add to log.
+        $this->debug_logger->info((string) $message);
     }
 
     /**
-     * Get subscriber by id
+     * Returns the OAuth URL to begin the OAuth process.
      *
-     * @param $subscriber_id int
+     * @param string $redirectURI Redirect URI.
      *
-     * @return false|int
+     * @return string
      */
-    public function get_subscriber($subscriber_id)
+    public function get_oauth_url(string $redirectURI)
     {
+        return $this->oauth_authorize_url . '?' . http_build_query(
+                [
+                    'client_id'     => $this->client_id,
+                    'redirect_uri'  => $redirectURI,
+                    'response_type' => 'code',
+                ]
+            );
+    }
 
-        if (!is_int($subscriber_id) || $subscriber_id < 1) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . sprintf('/subscribers/%s', $subscriber_id);
-
-        $options = array(
-            'api_secret' => $this->api_secret,
+    /**
+     * Exchanges the given authorization code for an access token and refresh token.
+     *
+     * @param string $authCode    Authorization Code, returned from get_oauth_url() flow.
+     * @param string $redirectURI Redirect URI.
+     *
+     * @return mixed|array<string, int|string> API response
+     */
+    public function get_access_token(string $authCode, string $redirectURI)
+    {
+        // Build request.
+        $request = new Request(
+            method: 'POST',
+            uri:    $this->oauth_token_url,
+            headers: $this->get_request_headers(
+                auth: false
+            ),
+            body:   (string) json_encode(
+                [
+                    'code'          => $authCode,
+                    'client_id'     => $this->client_id,
+                    'client_secret' => $this->client_secret,
+                    'grant_type'    => 'authorization_code',
+                    'redirect_uri'  => $redirectURI,
+                ]
+            )
         );
 
-        $this->create_log(sprintf("GET subscriber tags: %s, %s, %s", $request, json_encode($options), $subscriber_id));
-
-        return $this->make_request($request, 'GET', $options);
-
-    }
-
-    /**
-     * Update subscriber by id
-     *
-     * @param $subscriber_id int
-     *
-     * @return false|int
-     */
-    public function update_subscriber($subscriber_id, array $options)
-    {
-
-        if (!is_int($subscriber_id) || $subscriber_id < 1) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . sprintf('/subscribers/%s', $subscriber_id);
-
-        $options['api_secret'] = $this->api_secret;
-
-        $this->create_log(sprintf("PUT subscriber: %s, %s, %s", $request, json_encode($options), $subscriber_id));
-
-        return $this->make_request($request, 'PUT', $options);
-
-    }
-
-    /**
-     * Get a list of the tags for a subscriber.
-     *
-     * @param $subscriber_id
-     * @return false|array $subscriber_tags Array of tags for customer with key of tag_id
-     */
-    public function get_subscriber_tags($subscriber_id)
-    {
-
-        if (!is_int($subscriber_id) || $subscriber_id < 1) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . sprintf('/subscribers/%s/tags', $subscriber_id);
-
-        $options = array(
-            'api_key' => $this->api_key,
+        // Send request.
+        $response = $this->client->send(
+            $request,
+            ['exceptions' => false]
         );
 
-        $this->create_log(sprintf("GET subscriber tags: %s, %s, %s", $request, json_encode($options), $subscriber_id));
-
-        return $this->make_request($request, 'GET', $options);
-
+        // Return response body.
+        return json_decode($response->getBody()->getContents());
     }
 
-    public function get_tags()
+    /**
+     * Fetches a new access token using the supplied refresh token.
+     *
+     * @param string $refreshToken Refresh Token.
+     * @param string $redirectURI  Redirect URI.
+     *
+     * @return mixed|array<string, int|string> API response
+     */
+    public function refresh_token(string $refreshToken, string $redirectURI)
     {
-        $request = $this->api_version . '/tags';
-
-        $options = array(
-            'api_key' => $this->api_key,
+        // Build request.
+        $request = new Request(
+            method: 'POST',
+            uri: $this->oauth_token_url,
+            headers: $this->get_request_headers(
+                auth: false
+            ),
+            body: (string) json_encode(
+                [
+                    'refresh_token' => $refreshToken,
+                    'client_id'     => $this->client_id,
+                    'client_secret' => $this->client_secret,
+                    'grant_type'    => 'refresh_token',
+                    'redirect_uri'  => $redirectURI,
+                ]
+            )
         );
 
-        $this->create_log(sprintf("GET tags: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'GET', $options);
-
-    }
-
-    public function create_tag($tag)
-    {
-        $request = $this->api_version . '/tags';
-
-        $options = array(
-            'api_key' => $this->api_key,
-            'tag' => [
-                'name' => $tag
-            ],
+        // Send request.
+        $response = $this->client->send(
+            $request,
+            ['exceptions' => false]
         );
 
-        $this->create_log(sprintf("POST tags: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'POST', $options);
-
+        // Return response body.
+        return json_decode($response->getBody()->getContents());
     }
 
     /**
-     * @param $options
+     * Get markup from ConvertKit for the provided $url.
      *
-     * @return false|object
-     */
-    public function list_purchases($options)
-    {
-
-        if (!is_array($options)) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . '/purchases';
-
-        $options['api_secret'] = $this->api_secret;
-
-        $this->create_log(sprintf("GET list purchases: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'GET', $options);
-    }
-
-    /**
-     * Creates a purchase.
+     * Supports legacy forms and legacy landing pages.
      *
-     * @param array $options
+     * Forms and Landing Pages should be embedded using the supplied JS embed script in
+     * the API response when using get_forms() or get_landing_pages().
      *
-     * @return false|object
-     */
-    public function create_purchase($options)
-    {
-
-        if (!is_array($options)) {
-            throw new \InvalidArgumentException;
-        }
-
-        $request = $this->api_version . '/purchases';
-
-        $options['api_secret'] = $this->api_secret;
-
-        $this->create_log(sprintf("POST create purchase: %s, %s", $request, json_encode($options)));
-
-        return $this->make_request($request, 'POST', $options);
-    }
-
-    /**
-     * Get markup from ConvertKit for the provided $url
+     * @param string $url URL of HTML page.
      *
-     * @param string $url URL of API action.
+     * @throws \InvalidArgumentException If the URL is not a valid URL format.
+     * @throws \Exception If parsing the legacy form or landing page failed.
+     *
      * @return false|string
      */
-    public function get_resource($url)
+    public function get_resource(string $url)
     {
-
-        if (!is_string($url)) {
-            throw new \InvalidArgumentException;
-        }
-
-        if (strpos($url, 'api_key') === false) {
-            $url .= '?api_key=' . $this->api_key;
+        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+            throw new \InvalidArgumentException();
         }
 
         $resource = '';
 
-        $this->create_log(sprintf("Getting resource %s", $url));
+        $this->create_log(sprintf('Getting resource %s', $url));
 
-        if (!empty($url) && isset($this->markup[$url])) {
-            $this->create_log("Resource already set");
-            $resource = $this->markup[$url];
-        } elseif (!empty($url)) {
+        // Fetch the resource.
+        $request  = new Request(
+            method: 'GET',
+            uri: $url,
+            headers: $this->get_request_headers(
+                type: 'text/html',
+                auth: false
+            ),
+        );
+        $response = $this->client->send($request);
 
-            if (!function_exists('str_get_html')) {
-                require_once(dirname(__FILE__) . '/lib/simple-html-dom.php');
-            }
+        // Fetch HTML.
+        $body = $response->getBody()->getContents();
 
-            if (!function_exists('url_to_absolute')) {
-                require_once(dirname(__FILE__) . '/lib/url-to-absolute.php');
-            }
+        // Forcibly tell DOMDocument that this HTML uses the UTF-8 charset.
+        // <meta charset="utf-8"> isn't enough, as DOMDocument still interprets the HTML as ISO-8859,
+        // which breaks character encoding.
+        // Use of mb_convert_encoding() with HTML-ENTITIES is deprecated in PHP 8.2, so we have to use this method.
+        // If we don't, special characters render incorrectly.
+        $body = str_replace(
+            '<head>',
+            '<head>' . "\n" . '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+            $body
+        );
 
-            $this->create_log("Getting html from url");
-            $html = file_get_html($url);
+        // Get just the scheme and host from the URL.
+        $url_scheme_host_only = parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST);
 
-            foreach ($html->find('a, link') as $element) {
-                if (isset($element->href)) {
-                    $this->create_log(sprintf("To absolute url: %s", $element->href));
-                    echo url_to_absolute($url, $element->href);
-                    $element->href = url_to_absolute($url, $element->href);
-                }
-            }
+        // Load the HTML into a DOMDocument.
+        libxml_use_internal_errors(true);
+        $html = new \DOMDocument();
+        $html->loadHTML($body);
 
-            foreach ($html->find('img, script') as $element) {
-                if (isset($element->src)) {
-                    $this->create_log(sprintf("To absolute src: %s", $element->src));
-                    $element->src = url_to_absolute($url, $element->src);
-                }
-            }
+        // Convert any relative URLs to absolute URLs in the HTML DOM.
+        $this->convert_relative_to_absolute_urls($html->getElementsByTagName('a'), 'href', $url_scheme_host_only);
+        $this->convert_relative_to_absolute_urls($html->getElementsByTagName('link'), 'href', $url_scheme_host_only);
+        $this->convert_relative_to_absolute_urls($html->getElementsByTagName('img'), 'src', $url_scheme_host_only);
+        $this->convert_relative_to_absolute_urls($html->getElementsByTagName('script'), 'src', $url_scheme_host_only);
+        $this->convert_relative_to_absolute_urls($html->getElementsByTagName('form'), 'action', $url_scheme_host_only);
 
-            foreach ($html->find('form') as $element) {
-                if (isset($element->action)) {
-                    $this->create_log(sprintf("To absolute form: %s", $element->action));
-                    $element->action = url_to_absolute($url, $element->action);
-                } else {
-                    $element->action = $url;
-                }
-            }
+        // Save HTML.
+        $resource = $html->saveHTML();
 
-            $resource = $html->save();
-            $this->markup[$url] = $resource;
-
+        // If the result is false, return a blank string.
+        if (!$resource) {
+            throw new \Exception(sprintf('Could not parse %s', $url));
         }
+
+        // Remove some HTML tags that DOMDocument adds, returning the output.
+        // We do this instead of using LIBXML_HTML_NOIMPLIED in loadHTML(), because Legacy Forms
+        // are not always contained in a single root / outer element, which is required for
+        // LIBXML_HTML_NOIMPLIED to correctly work.
+        $resource = $this->strip_html_head_body_tags($resource);
 
         return $resource;
     }
 
     /**
-     * @param $endpoint    string, endpoint for request
-     * @param $method      string, POST, GET, PUT, PATCH, DELETE
-     * @param array $args array, additional arguments for request
+     * Performs an API request using Guzzle.
      *
-     * @return false|mixed
+     * @param string                                                                                                     $endpoint API Endpoint.
+     * @param string                                                                                                     $method   Request method.
+     * @param array<string, bool|integer|float|string|null|array<int|string, float|integer|string|array<string|string>>> $args     Request arguments.
+     *
+     * @throws \Exception If JSON encoding arguments failed.
+     *
+     * @return mixed|object
      */
-    private function make_request($endpoint, $method, $args = array())
+    public function request(string $endpoint, string $method, array $args = [])
     {
+        // Build URL.
+        $url = $this->api_url_base . $this->api_version . '/' . $endpoint;
 
-        if (!is_string($endpoint) || !is_string($method) || !is_array($args)) {
-            throw new \InvalidArgumentException;
-        }
+        // Log request.
+        $this->create_log(sprintf('%s %s', $method, $endpoint));
+        $this->create_log(sprintf('%s', json_encode($args)));
 
-        $url = $this->api_url_base . $endpoint;
+        // Build request.
+        switch ($method) {
+            case 'GET':
+                if ($args) {
+                    $url .= '?' . http_build_query($args);
+                }
 
-        $this->create_log(sprintf("Making request on %s.", $url));
+                $request = new Request(
+                    method: $method,
+                    uri: $url,
+                    headers: $this->get_request_headers(),
+                );
+                break;
 
-        $request_body = json_encode($args);
+            default:
+                $request = new Request(
+                    method:  $method,
+                    uri:     $url,
+                    headers: $this->get_request_headers(),
+                    body:    (string) json_encode($args),
+                );
+                break;
+        }//end switch
 
-        $this->create_log(sprintf("%s, Request body: %s", $method, $request_body));
+        // Send request.
+        $this->response = $this->client->send(
+            $request,
+            ['exceptions' => false]
+        );
 
-        if ($method === "GET") {
-            if ($args) {
-                $url .= '?' . http_build_query($args);
-            }
-            $request = new Request($method, $url);
-        } else {
-            $request = new Request($method, $url, array(
-                'Content-Type' => 'application/json',
-                'Content-Length' => strlen($request_body)
-            ), $request_body);
-        }
+        // Get response.
+        $response_body = $this->response->getBody()->getContents();
 
-        $response = $this->client->send($request, [
-            'exceptions' => false
-        ]);
+        // Log response.
+        $this->create_log(sprintf('Response Status Code: %s', $this->response->getStatusCode()));
+        $this->create_log(sprintf('Response Body: %s', $response_body));
+        $this->create_log('Finish request successfully');
 
-        $status_code = $response->getStatusCode();
-
-        // If not between 200 and 300
-        if (!preg_match("/^[2-3][0-9]{2}/", $status_code)) {
-            $this->create_log(sprintf("Response code is %s.", $status_code));
-            return false;
-        }
-
-        $response_body = json_decode($response->getBody()->getContents());
-
-        if ($response_body) {
-            $this->create_log("Finish request successfully.");
-            return $response_body;
-        }
-
-        $this->create_log("Failed to finish request.");
-        return false;
-
+        // Return response.
+        return json_decode($response_body);
     }
 
     /**
-     * Looks for subscriber with email in array
+     * Returns the response interface used for the last API request.
      *
-     * @param $email_address
-     * @param $subscribers
+     * @since 2.0.0
      *
-     * @return false|int  false if not found, else subscriber object
+     * @return \Psr\Http\Message\ResponseInterface
      */
-    private function check_if_subscriber_in_array($email_address, $subscribers)
+    public function getResponseInterface()
     {
-
-        foreach ($subscribers as $subscriber) {
-            if ($subscriber->email_address === $email_address) {
-                $this->create_log("Subscriber found!");
-                return $subscriber->id;
-            }
-        }
-
-        $this->create_log("Subscriber not found on current page.");
-        return false;
-
+        return $this->response;
     }
 
+    /**
+     * Returns the headers to use in an API request.
+     *
+     * @param string  $type Accept and Content-Type Headers.
+     * @param boolean $auth Include authorization header.
+     *
+     * @since 2.0.0
+     *
+     * @return array<string,string>
+     */
+    public function get_request_headers(string $type = 'application/json', bool $auth = true)
+    {
+        $headers = [
+            'Accept'       => $type,
+            'Content-Type' => $type . '; charset=utf-8',
+            'User-Agent'   => $this->get_user_agent(),
+        ];
+
+        // If no authorization header required, return now.
+        if (!$auth) {
+            return $headers;
+        }
+
+        // Add authorization header and return.
+        if ($this->api_key) {
+            $headers['X-Kit-Api-Key'] = $this->api_key;
+        } else if ($this->access_token) {
+            $headers['Authorization'] = 'Bearer ' . $this->access_token;
+        }
+
+        return $headers;
+    }
+
+    /**
+     * Returns the maximum amount of time to wait for
+     * a response to the request before exiting.
+     *
+     * @since 2.0.0
+     *
+     * @return integer     Timeout, in seconds.
+     */
+    public function get_timeout()
+    {
+        $timeout = 10;
+
+        return $timeout;
+    }
+
+    /**
+     * Returns the user agent string to use in all HTTP requests.
+     *
+     * @since 2.0.0
+     *
+     * @return string
+     */
+    public function get_user_agent()
+    {
+        return 'ConvertKitPHPSDK/' . self::VERSION . ';PHP/' . phpversion();
+    }
 }
